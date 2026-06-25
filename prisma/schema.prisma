@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// UTILISATEUR
+// ============================================
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Inventaire du joueur
+  commanders   UserCommander[]
+  equipments   UserEquipment[]
+  accessories  UserAccessory[]
+  gears        UserGear[]
+  marches      March[]
+}
+
+// ============================================
+// CATALOGUES (référentiels globaux du jeu)
+// ============================================
+
+model Commander {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  rarity      String   // "Legendary", "Epic", "Elite", "Advanced"
+  troopTypes  String[] // ["Cavalry", "Infantry", "Archer", "Leadership"]
+  roles       String[] // ["PvP", "PvE", "Rallye", "Garnison", "Open Field"]
+
+  userCommanders UserCommander[]
+}
+
+model Equipment {
+  id      String @id @default(cuid())
+  name    String @unique
+  slot    String // "Weapon", "Helmet", "Chest", "Gloves", "Legs", "Boots"
+  rarity  String
+
+  userEquipments UserEquipment[]
+}
+
+model Accessory {
+  id     String @id @default(cuid())
+  name   String @unique
+  rarity String
+
+  userAccessories UserAccessory[]
+}
+
+// ATTIRAIL — citoyen de première classe du moteur d'optimisation
+model Gear {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  rarity      String
+  bonuses     Json     // bonus structurés : { attack: 5, defense: 3, ... }
+  conflictsWith String[] // IDs d'autres attirails incompatibles
+
+  userGears UserGear[]
+}
+
+// ============================================
+// INVENTAIRE UTILISATEUR (ce qu'il possède vraiment)
+// ============================================
+
+model UserCommander {
+  id          String  @id @default(cuid())
+  userId      String
+  commanderId String
+
+  unlocked    Boolean @default(false)
+  level       Int     @default(1)
+  stars       Int     @default(0)
+  skills      Json    // { skill1: 1, skill2: 5, skill3: 3, skill4: 5 }
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  commander Commander @relation(fields: [commanderId], references: [id])
+
+  marchAssignments MarchAssignment[]
+
+  @@unique([userId, commanderId])
+}
+
+model UserEquipment {
+  id           String @id @default(cuid())
+  userId       String
+  equipmentId  String
+  upgradeLevel Int    @default(0)
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  equipment Equipment @relation(fields: [equipmentId], references: [id])
+
+  marchAssignments MarchAssignment[]
+
+  @@unique([userId, equipmentId])
+}
+
+model UserAccessory {
+  id          String @id @default(cuid())
+  userId      String
+  accessoryId String
+  quantity    Int    @default(1)
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessory Accessory @relation(fields: [accessoryId], references: [id])
+
+  marchAssignments MarchAssignment[]
+
+  @@unique([userId, accessoryId])
+}
+
+model UserGear {
+  id     String @id @default(cuid())
+  userId String
+  gearId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gear Gear @relation(fields: [gearId], references: [id])
+
+  marchAssignments MarchAssignment[]
+
+  @@unique([userId, gearId])
+}
+
+// ============================================
+// MARCHES & ASSIGNATIONS
+// ============================================
+
+model March {
+  id     String @id @default(cuid())
+  userId String
+  slot   Int    // 1 à 7
+
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignments MarchAssignment[]
+
+  @@unique([userId, slot])
+}
+
+// Table qui matérialise l'unicité : un commandant, un équipement, un attirail
+// ne peuvent être assignés qu'à UNE seule marche d'un utilisateur donné.
+model MarchAssignment {
+  id       String @id @default(cuid())
+  marchId  String
+
+  // Slots optionnels — tous les 4 piliers au même niveau
+  userCommanderId String?
+  userEquipmentId String?
+  userAccessoryId String?
+  userGearId      String?
+
+  position Int // 1 = primary commander, 2 = secondary, etc.
+
+  march         March          @relation(fields: [marchId], references: [id], onDelete: Cascade)
+  userCommander UserCommander? @relation(fields: [userCommanderId], references: [id])
+  userEquipment UserEquipment? @relation(fields: [userEquipmentId], references: [id])
+  userAccessory UserAccessory? @relation(fields: [userAccessoryId], references: [id])
+  userGear      UserGear?      @relation(fields: [userGearId], references: [id])
+}
